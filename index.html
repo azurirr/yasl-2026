@@ -102,4 +102,104 @@ async function api(path,body){const r=await fetch(base+'/rest/v1/'+path,{method:
 async function refresh(){try{const [settings,list]=await Promise.all([api('yals_settings?select=starts_at,ends_at&id=eq.1'),api('yals_candidates?select=id,nomination,name')]);const row=settings.data[0];if(!row)throw Error('settings');candidates=list.data;const now=Date.parse(settings.date)||Date.now();const start=Date.parse(row.starts_at),end=Date.parse(row.ends_at);state={end,state:!start||now<start?'waiting':now<end?'open':'closed',votes};offset=now-Date.now()}catch{state=null}draw()}
 for(const b of buttons)b.addEventListener('click',async()=>{if(b.disabled)return;busy=true;draw();try{const c=candidates.find(c=>c.nomination===groups[b.dataset.group]&&c.name===b.dataset.name);if(!c)throw Error('candidate');const {data}=await api('rpc/yals_vote',{p_candidate_id:c.id,p_voter_id:voter});if(data==='success'||data==='already_voted'){votes.push({category:b.dataset.group,nominee:data==='success'?b.dataset.name:null});localStorage.setItem('yals-votes',JSON.stringify(votes));notify(data==='success'?'Твой голос принят! ✦':'Ты уже голосовал')}else notify(data==='closed'?'Голосование закрыто':'Ошибка голосования')}catch{notify('Ошибка связи с базой')}finally{busy=false;await refresh()}});
 refresh();setInterval(draw,1000);setInterval(refresh,15000);
-</script></body></html>
+</
+<section id="results">
+  <div class="wrap">
+    <div class="eyebrow">YALS AWARDS 2026</div>
+    <h2 class="section-title">Итоги <em>премии</em></h2>
+    <div id="results-content" class="notice">
+      Загрузка результатов...
+    </div>
+  </div>
+</section>
+
+<script>
+(async () => {
+  const box = document.getElementById('results-content');
+
+  try {
+    const key = 'sb_publishable_NjyBfyzrrj4Q8Hh649rnkw_jv9SX83i';
+
+    const response = await fetch(
+      'https://xmydgpvbniciqpwiykiy.supabase.co/rest/v1/rpc/yals_results',
+      {
+        method: 'POST',
+        headers: {
+          'apikey': key,
+          'Content-Type': 'application/json'
+        },
+        body: '{}'
+      }
+    );
+
+    if (!response.ok) throw new Error('API error');
+
+    const data = await response.json();
+
+    if (!data.length) {
+      box.textContent = '🔒 Итоги пока засекречены. Ожидайте награждения!';
+      return;
+    }
+
+    box.replaceChildren();
+
+    const groups = new Map();
+
+    for (const row of data) {
+      if (!groups.has(row.nomination)) {
+        groups.set(row.nomination, []);
+      }
+      groups.get(row.nomination).push(row);
+    }
+
+    for (const [name, rows] of groups) {
+      rows.sort((a,b) => Number(b.votes)-Number(a.votes));
+
+      const total = rows.reduce(
+        (sum,r) => sum + Number(r.votes), 0
+      );
+
+      const panel = document.createElement('div');
+      panel.style.cssText =
+        'padding:20px;margin:20px 0;background:#101725;border:1px solid #273242';
+
+      const title = document.createElement('h2');
+      title.textContent = name;
+      panel.append(title);
+
+      for (const r of rows) {
+        const percent = total
+          ? Number(r.votes)/total*100 : 0;
+
+        const winner = total > 0 &&
+          Number(r.votes) === Number(rows[0].votes);
+
+        const label = document.createElement('p');
+        label.textContent =
+          (winner ? '🏆 ' : '') + r.name +
+          ' — ' + r.votes + ' гол. · ' +
+          percent.toFixed(1) + '%';
+
+        label.style.color = winner ? '#a98bff' : '#f2f5fb';
+
+        const track = document.createElement('div');
+        track.style.cssText =
+          'height:9px;background:#273242;border-radius:8px;overflow:hidden';
+
+        const bar = document.createElement('div');
+        bar.style.cssText =
+          'height:100%;background:linear-gradient(90deg,#7954e8,#83d9ff);width:' +
+          percent + '%';
+
+        track.append(bar);
+        panel.append(label,track);
+      }
+
+      box.append(panel);
+    }
+  } catch (error) {
+    box.textContent = 'Не удалось загрузить результаты.';
+  }
+})();
+</script>
+></body></html>
